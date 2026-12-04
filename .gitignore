@@ -13,6 +13,10 @@ desktop.ini
 node_modules/
 dist/
 
+# 工具 / IDE 产物
+.skill/
+.trae-html-share-packages/
+
 # 环境变量
 .env
 .env.*

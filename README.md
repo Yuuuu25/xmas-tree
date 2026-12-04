@@ -37,13 +37,15 @@
 ## 目录
 
 ```
-index.html    全部代码（HTML + CSS + JS，含内联贴纸 Base64）
-README.md
+index.html    页面结构与样式（含内联贴纸 Base64）
+app.js        画板、印章、树的生成与动画、明信片导出
+vendor/       Fabric.js 与 html2canvas 的本地副本，断网可用
+dist/         打包产物：dist/xmas-tree-minitool.zip（小红书小工具上传用）
 ```
 
 ## 本地运行
 
-直接用浏览器打开 `index.html` 即可（需联网加载 Fabric.js 与 html2canvas 的 CDN）。
+直接用浏览器打开 `index.html` 即可，依赖已放在 `vendor/`，无需联网。
 
 想用手机访问，可以起一个静态服务：
 
@@ -55,9 +57,18 @@ python -m http.server 8000
 
 ## 依赖
 
-- [Fabric.js 5.3.1](https://github.com/fabricjs/fabric.js) — 画板与印章交互
-- [html2canvas 1.4.1](https://github.com/niklasvh/html2canvas) — 明信片截图
-- Tailwind CDN — 仅作基础 reset
+- [Fabric.js 5.3.1](https://github.com/fabricjs/fabric.js) — 画板与印章交互，已本地化为 `vendor/fabric.min.js`
+- [html2canvas 1.4.1](https://github.com/niklasvh/html2canvas) — 明信片截图，已本地化为 `vendor/html2canvas.min.js`
+
+## 打包成小红书小工具
+
+```bash
+# 产物在 dist/，zip 根目录即 index.html
+dist/xmas-tree-minitool.zip
+```
+
+包体约 250 KB，符合小工具 10 MiB 上限与 2 MiB 推荐值；页面无外链、无内联脚本、无内联事件绑定。
+在容器内会优先调用 `window.xhs.miniTool.saveImageToPhotosAlbum` 存相册，不存在时退回下载与长按保存。
 
 ## 已知限制
 
