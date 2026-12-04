@@ -11,7 +11,6 @@ desktop.ini
 
 # 依赖与构建（当前无构建流程，预留）
 node_modules/
-dist/
 
 # 工具 / IDE 产物
 .skill/

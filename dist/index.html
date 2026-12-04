@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#F7EFDC" />
+<title>我的魔法圣诞树</title>
+<script src="./vendor/fabric.min.js"></script>
+<script src="./vendor/html2canvas.min.js"></script>
+<style>
+  /* 基础重置：原先依赖 Tailwind 的 preflight，本地打包后自带一份 */
+  *, *::before, *::after{ box-sizing: border-box; }
+  body, h1, p{ margin: 0; }
+  button{ font-family: inherit; }
+
+  :root{
+    --paper: #F7EFDC;
+    --paper-2: #FFFDF6;
+    --ink: #4A3B2A;
+    --ink-soft: #7A6650;
+    --red: #D64545;
+    --green: #2F7D4F;
+    --yellow: #EFB32E;
+    --brown: #6B4A2F;
+
+    /* 主题：只覆盖页面底色与标题文字，相框白边和树都不受影响 */
+    --page-bg: #F7EFDC;
+    --title-ink: #4A3B2A;
+    --sub-ink: #7A6650;
+    --noise-op: .5;
+    --noise-blend: multiply;
+    --chip-bg: rgba(255,253,246,.9);
+    --chip-border: rgba(74,59,42,.26);
+    --chip-ink: #7A6650;
+    /* 相框内部的「天空」底色：纸片感米黄 */
+    --stage-bg: radial-gradient(120% 90% at 50% 12%, #FFFEFA 0%, #FDF6E6 55%, #F8EDD6 100%);
+    --hint-ink: #A08A6E;
+    --hint-ink-2: #BFAA8B;
+  }
+
+  /* 极光暗夜：深蓝渐变 + 浅色文字 */
+  body[data-theme="night"]{
+    --page-bg: linear-gradient(168deg, #0A1730 0%, #14314F 46%, #08121F 100%);
+    --title-ink: #F7EEDC;
+    --sub-ink: #A6B8D0;
+    --noise-op: .2;
+    --noise-blend: screen;
+    --chip-bg: rgba(255,255,255,.12);
+    --chip-border: rgba(255,255,255,.28);
+    --chip-ink: #E4ECF8;
+    /* 相框内部换成夜空，白框依旧是白的 */
+    --stage-bg: radial-gradient(120% 100% at 50% 10%, #1B2C49 0%, #12203A 55%, #0A1424 100%);
+    --hint-ink: #9FB2CC;
+    --hint-ink-2: #7C8FAB;
+  }
+
+  /* 经典红绿：左上淡红 → 中间米白 → 右下薄荷绿，三段拉开对比 */
+  body[data-theme="redgreen"]{
+    --page-bg: linear-gradient(158deg, #F8D6CE 0%, #F7E3D1 34%, #F2EFDB 56%, #D2EAD8 100%);
+    --title-ink: #2C5741;
+    --sub-ink: #6F836F;
+    --chip-bg: rgba(255,253,246,.9);
+    --chip-border: rgba(47,90,66,.3);
+    --chip-ink: #4F6A53;
+    /* 相框内部也带一层很淡的薄荷绿 */
+    --stage-bg: radial-gradient(120% 90% at 50% 12%, #FFFEF9 0%, #F2F2DE 52%, #DFEFE3 100%);
+  }
+
+  *{ -webkit-tap-highlight-color: transparent; }
+  html, body{ height: 100%; }
+  body{
+    margin: 0;
+    background: var(--page-bg);
+    color: var(--ink);
+    font-family: "Yuanti SC", "YouYuan", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* 米黄色纸张的细腻颗粒纹理 */
+  body::after{
+    content: "";
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: var(--noise-op);
+    mix-blend-mode: var(--noise-blend);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.3'/%3E%3C/svg%3E");
+  }
+
+  .app{
+    position: relative;
+    z-index: 1;
+    height: 100vh;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    padding: 8px 16px 6px;
+    padding: calc(env(safe-area-inset-top) + 8px) 16px calc(env(safe-area-inset-bottom) + 6px);
+    box-sizing: border-box;
+  }
+
+  /* ---------- 顶部标题 ---------- */
+  .app-head{
+    flex: none;
+    text-align: center;
+    padding: 2px 0 6px;
+  }
+  .app-title{
+    margin: 0;
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: var(--title-ink);
+  }
+  .app-title .dot-red{ color: var(--red); }
+  .app-sub{
+    margin: 3px 0 0;
+    font-size: 11px;
+    color: var(--sub-ink);
+    letter-spacing: .5px;
+  }
+
+  /* ---------- 背景主题切换（相框上方三个小胶囊） ---------- */
+  .theme-switch{
+    display: flex;
+    justify-content: center;
+    gap: 7px;
+    margin-top: 7px;
+  }
+  .theme-btn{
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 10px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .4px;
+    color: var(--chip-ink);
+    background: var(--chip-bg);
+    border: 1.8px solid var(--chip-border);
+    border-radius: 99px;
+    transition: background .18s ease, color .18s ease, border-color .18s ease, transform .16s ease;
+  }
+  .theme-btn:active{ transform: scale(.95); }
+  .theme-btn.active{
+    color: #FFFDF6;
+    background: var(--green);
+    border-color: var(--green);
+  }
+  .theme-swatch{
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--sw, #F2E3C4);
+    box-shadow: inset 0 0 0 1.5px rgba(0,0,0,.12);
+  }
+
+  /* 暗夜下给相框一点微弱辉光，避免白框像贴纸一样浮在深色上 */
+  body[data-theme="night"] .polaroid{
+    box-shadow:
+      0 18px 46px rgba(0,0,0,.55),
+      0 0 0 1px rgba(255,255,255,.07);
+  }
+
+  /* ---------- 主视角：全屏树 + 拍立得相框 ---------- */
+  .tree-area{
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 0;
+  }
+
+  .polaroid{
+    position: relative;
+    width: 336px;
+    max-width: 86vw;
+    max-height: 100%;
+    height: 454px;   /* 降级值 = 336 / 0.74；运行时由 app.js 按实际宽度校准 */
+    background: #fff;
+    padding: 18px 11px 0;
+    border-radius: 5px;
+    box-shadow:
+      0 14px 30px rgba(74,59,42,.16),
+      0 3px 0 rgba(74,59,42,.06);
+    transform: rotate(-1.2deg);
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+  }
+
+  .tree-stage{
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    border-radius: 3px;
+    overflow: hidden;
+    background: var(--stage-bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .stage-hint{
+    text-align: center;
+    padding: 0 10px;
+    transform: translateY(-4px);
+  }
+  .stage-hint svg{
+    width: 62%;
+    max-width: 170px;
+    height: auto;
+    display: block;
+    margin: 0 auto 8px;
+    opacity: .95;
+  }
+  .stage-hint p{
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--hint-ink);
+    letter-spacing: .5px;
+  }
+  .stage-hint small{
+    display: block;
+    margin-top: 5px;
+    font-size: 11px;
+    color: var(--hint-ink-2);
+  }
+
+  /* ---------- 第二步：伪 3D 圆锥圣诞树 ---------- */
+  #tree-container.has-tree .stage-hint{
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .3s ease;
+  }
+
+  /* 树的整体容器：负责摇摆，transform-origin 放在树干根部 */
+  .tree-scene{
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: none;
+    pointer-events: none;
+    transform-origin: 50% 94%;
+  }
+  #tree-container.has-tree .tree-scene{
+    display: block;
+    animation: tree-sway 4.6s ease-in-out infinite;
+    animation-delay: 1.95s;
+  }
+
+  /* 摇摆：起点回 0°，避免动画接上的那一帧跳一下 */
+  @keyframes tree-sway{
+    0%   { transform: rotate(0deg); }
+    26%  { transform: rotate(1.8deg); }
+    74%  { transform: rotate(-1.8deg); }
+    100% { transform: rotate(0deg); }
+  }
+
+  /* 树干 + 底座：压在叶层下面，从底部稳稳托住整棵树 */
+  .tree-trunk{
+    position: absolute;
+    left: 50%;
+    bottom: 2%;
+    width: 30%;
+    height: 25%;
+    z-index: 1;
+    opacity: 0;
+    transform: translateX(-50%);
+    animation: trunk-in .52s ease-out .08s both;
+  }
+  @keyframes trunk-in{
+    from{ opacity: 0; transform: translateX(-50%) scale(.84); }
+    to  { opacity: 1; transform: translateX(-50%) scale(1); }
+  }
+
+  /* 叶层：铺满舞台，每片贴纸用百分比定位，容器缩放也不会错位 */
+  .tree-leaves{
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 2;
+  }
+
+  /* 外层只负责定位，内层只负责动画，两个 transform 不会互相覆盖 */
+  .leaf{
+    position: absolute;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  .leaf-img{
+    display: block;
+    width: 100%;
+    height: auto;
+    opacity: 0;
+    animation: leaf-drop .74s cubic-bezier(.22,.72,.3,1) both;
+    -webkit-user-drag: none;
+    user-select: none;
+  }
+
+  /* 从上往下飘落：带横向偏移和轻微回弹，像挂件落下来 */
+  @keyframes leaf-drop{
+    0%{
+      transform: translate3d(var(--dx, 0%), -300%, 0) rotate(calc(var(--rot, 0deg) - 40deg)) scale(.6);
+      opacity: 0;
+    }
+    55%{ opacity: var(--opa, 1); }
+    84%{
+      transform: translate3d(0, 8%, 0) rotate(calc(var(--rot, 0deg) + 5deg)) scale(1.05);
+      opacity: var(--opa, 1);
+    }
+    100%{
+      transform: translate3d(0, 0, 0) rotate(var(--rot, 0deg)) scale(1);
+      opacity: var(--opa, 1);
+    }
+  }
+
+  /* 树顶星星：外层容器跟随树的摆动做水平位移，SVG 只负责入场动画 */
+  .tree-star-wrap{
+    position: absolute;
+    left: 50%;
+    top: 3px;
+    width: 56px;
+    height: 56px;
+    z-index: 999;
+    display: none;
+    transform: translateX(-50%);
+    /* 与 tree-sway 同时长、同延迟、同缓动，摆动才同步 */
+    animation: star-sway 4.6s ease-in-out infinite;
+    animation-delay: 1.95s;
+  }
+  #tree-container.has-tree ~ .tree-star-wrap{
+    display: block;
+  }
+
+  /* 树尖离旋转轴心约 349px，±1.8° 对应水平 ±11px；取 9px 稍收一点更稳 */
+  @keyframes star-sway{
+    0%   { transform: translateX(-50%) translateX(0); }
+    26%  { transform: translateX(-50%) translateX(9px); }
+    74%  { transform: translateX(-50%) translateX(-9px); }
+    100% { transform: translateX(-50%) translateX(0); }
+  }
+
+  .tree-star{
+    display: block;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    animation: star-in .62s cubic-bezier(.34,1.56,.64,1) both;
+    animation-delay: 1.9s;
+  }
+  @keyframes star-in{
+    from{ opacity: 0; transform: scale(.3) rotate(-45deg); }
+    to  { opacity: 1; transform: scale(1) rotate(0deg); }
+  }
+
+  /* 星星闪烁：只动 path 的透明度，不干扰外层 svg 的入场缩放和 wrap 的摇摆 */
+
+  /* ---------- 截图前冻结：把飘落/摇摆/闪烁全部停到终态 ---------- */
+  .polaroid.freeze .tree-scene,
+  .polaroid.freeze .leaf-img,
+  .polaroid.freeze .tree-trunk,
+  .polaroid.freeze .tree-star-wrap,
+  .polaroid.freeze .tree-star,
+  .polaroid.freeze .tree-star path{
+    animation: none !important;
+  }
+  .polaroid.freeze .tree-scene{ transform: none; }
+  .polaroid.freeze .leaf-img{ opacity: 1; }
+  .polaroid.freeze .tree-trunk{ opacity: 1; transform: translateX(-50%); }
+  .polaroid.freeze .tree-star-wrap{ transform: translateX(-50%); }
+  .polaroid.freeze .tree-star{ opacity: 1; transform: none; }
+  .polaroid.freeze .tree-star path{ opacity: 1; }
+  /* 截图瞬间临时摆正相框，否则 PNG 四角会有透明缺口 */
+  .polaroid.exporting{ transform: none; }
+
+  /* 底部白边：做成明信片的手写寄语，两行排版 */
+  .polaroid-caption{
+    flex: none;
+    height: 64px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    padding: 0 6px;
+    white-space: nowrap;
+  }
+  .cap-en{
+    font-family: "Bradley Hand", "Snell Roundhand", "Segoe Script", "Kaiti SC", "STKaiti", cursive;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: .6px;
+    color: #7A5C3E;
+  }
+  .cap-cn{
+    font-family: "Kaiti SC", "STKaiti", "KaiTi", "Yuanti SC", serif;
+    font-size: 11px;
+    letter-spacing: 1.2px;
+    color: #A08A6E;
+  }
+
+  /* ---------- 右下角悬浮按钮 ---------- */
+  #fab{
+    position: fixed;
+    z-index: 60;
+    right: 16px;
+    bottom: 18px;
+    bottom: calc(env(safe-area-inset-bottom) + 18px);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 16px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+    background: #fff;
+    border: 2.5px solid var(--ink);
+    border-radius: 20px 24px 18px 22px / 22px 18px 24px 19px;
+    box-shadow: 2px 4px 0 rgba(74,59,42,.28);
+    transform: rotate(-2deg);
+    transition: transform .22s cubic-bezier(.22,1,.36,1), opacity .22s ease, box-shadow .15s ease;
+  }
+  #fab:active{ transform: rotate(-2deg) translateY(2px); box-shadow: 1px 2px 0 rgba(74,59,42,.28); }
+  #fab.hide{
+    opacity: 0;
+    pointer-events: none;
+    transform: rotate(-2deg) translateY(150%) scale(.9);
+  }
+
+  /* ---------- 右上角背景音乐开关 ---------- */
+  /* 合成音效暂时不用，按钮先隐藏；换成自己的音频后把最后这行 display 删掉即可 */
+  #soundBtn{
+    position: fixed;
+    z-index: 90;
+    right: 14px;
+    top: 10px;
+    top: calc(env(safe-area-inset-top) + 10px);
+    width: 38px;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    font-size: 16px;
+    line-height: 1;
+    color: var(--ink);
+    background: #fff;
+    border: 2.5px solid var(--ink);
+    border-radius: 50%;
+    box-shadow: 2px 3px 0 rgba(74,59,42,.26);
+    transition: background .18s ease, transform .16s ease, box-shadow .16s ease;
+    display: none;
+  }
+  #soundBtn:active{
+    transform: translateY(2px);
+    box-shadow: 1px 1px 0 rgba(74,59,42,.26);
+  }
+  #soundBtn.on{ background: #FFF2CE; }
+
+  /* ---------- 左下角：生成明信片 ---------- */
+  #postcardBtn{
+    position: fixed;
+    z-index: 60;
+    left: 16px;
+    bottom: 18px;
+    bottom: calc(env(safe-area-inset-bottom) + 18px);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 15px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    color: #FFFDF6;
+    background: var(--green);
+    border: 2.5px solid var(--ink);
+    border-radius: 22px 18px 24px 20px / 20px 24px 18px 22px;
+    box-shadow: 2px 4px 0 rgba(74,59,42,.3);
+    transform: rotate(1.6deg);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .3s ease, transform .22s cubic-bezier(.22,1,.36,1), box-shadow .15s ease;
+  }
+  #postcardBtn.show{ opacity: 1; pointer-events: auto; }
+  #postcardBtn.show.hide{
+    opacity: 0;
+    pointer-events: none;
+    transform: rotate(1.6deg) translateY(150%) scale(.9);
+  }
+  #postcardBtn:active{ transform: rotate(1.6deg) translateY(2px); box-shadow: 1px 2px 0 rgba(74,59,42,.3); }
+
+  /* ---------- 导出明信片弹窗 ---------- */
+  #exportModal{
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 8000;              /* 低于飘雪层 9000：雪花会继续飘在弹窗上 */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 22px 20px;
+    box-sizing: border-box;
+    background: rgba(26,19,10,.62);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .24s ease;
+  }
+  #exportModal.open{ opacity: 1; pointer-events: auto; }
+  .export-card{
+    width: 316px;
+    max-width: 84vw;
+    max-height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 14px 15px;
+    box-sizing: border-box;
+    background: var(--paper-2);
+    border: 3px solid var(--ink);
+    border-radius: 20px 24px 18px 22px / 22px 18px 24px 20px;
+    box-shadow: 0 18px 44px rgba(0,0,0,.42);
+    transform: translateY(12px) scale(.96);
+    transition: transform .3s cubic-bezier(.22,1,.36,1);
+  }
+  #exportModal.open .export-card{ transform: translateY(0) scale(1); }
+  .export-tip{
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--ink);
+    letter-spacing: .5px;
+  }
+  #exportImg{
+    display: block;
+    width: 100%;
+    max-height: 56vh;
+    object-fit: contain;
+    border-radius: 6px;
+    box-shadow: 0 6px 16px rgba(74,59,42,.22);
+    -webkit-touch-callout: default;    /* 打开长按菜单，才能存到相册 */
+    -webkit-user-select: auto;
+    user-select: auto;
+  }
+  .export-actions{ display: flex; gap: 9px; width: 100%; }
+  .export-actions button{
+    flex: 1;
+    height: 38px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    border: 2.5px solid var(--ink);
+    border-radius: 14px 16px 12px 15px / 15px 12px 16px 13px;
+  }
+  #exportDownload{
+    color: #fff;
+    background: var(--green);
+    box-shadow: 0 3px 0 rgba(74,59,42,.3);
+  }
+  #exportDownload:active{ transform: translateY(2px); box-shadow: 0 1px 0 rgba(74,59,42,.3); }
+  #exportClose{ color: var(--ink); background: #fff; }
+  .export-hint{
+    margin: 0;
+    font-size: 10.5px;
+    color: var(--ink-soft);
+    letter-spacing: .3px;
+    text-align: center;
+  }
+
+  /* ---------- 遮罩 ---------- */
+  #mask{
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 70;
+    background: rgba(74,59,42,.34);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .3s ease;
+  }
+  #mask.show{ opacity: 1; pointer-events: auto; }
+
+  /* ---------- 抽屉面板 ---------- */
+  #drawer{
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 80;
+    box-sizing: border-box;
+    padding: 12px 16px 14px;
+    padding: 12px 16px calc(env(safe-area-inset-bottom) + 14px);
+    background: linear-gradient(180deg, #FFFDF6 0%, #FBF2DD 100%);
+    border-top: 3px solid var(--ink);
+    border-radius: 26px 26px 0 0 / 20px 20px 0 0;
+    box-shadow: 0 -10px 34px rgba(74,59,42,.2);
+    transform: translateY(115%);
+    transition: transform .38s cubic-bezier(.22,1,.36,1);
+    will-change: transform;
+  }
+  #drawer.open{ transform: translateY(0); }
+
+  .drawer-handle{
+    width: 44px;
+    height: 5px;
+    margin: 0 auto 4px;
+    border-radius: 99px;
+    background: rgba(74,59,42,.22);
+  }
+
+  #drawer-close{
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    padding: 4px 11px;
+    font-size: 11.5px;
+    color: var(--ink);
+    background: #fff;
+    border: 2px solid var(--ink);
+    border-radius: 11px 13px 10px 12px / 12px 10px 13px 11px;
+    box-shadow: 1px 2px 0 rgba(74,59,42,.2);
+  }
+  #drawer-close:active{ transform: translateY(1px); box-shadow: none; }
+
+  /* ---------- Fabric 画板 ---------- */
+  .canvas-wrap{
+    position: relative;
+    width: 156px;
+    height: 156px;
+    margin: 6px auto 6px;
+    box-sizing: border-box;
+    padding: 0;
+    border: 3px solid var(--ink);
+    border-radius: 16px 20px 14px 18px / 18px 14px 20px 16px;
+    background: #FFFDF6;
+    box-shadow: 2px 3px 0 rgba(74,59,42,.18), inset 0 0 0 3px #FFF9E9;
+    overflow: hidden;
+    touch-action: none;
+  }
+  .canvas-wrap .canvas-container,
+  .canvas-wrap canvas{
+    width: 150px !important;
+    height: 150px !important;
+    display: block;
+  }
+
+  .drawer-hint{
+    margin: 0 0 8px;
+    text-align: center;
+    font-size: 11.5px;
+    color: var(--ink-soft);
+    letter-spacing: .4px;
+  }
+
+  /* ---------- 画笔 / 印章 ---------- */
+  .tool-row{
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+  #brushRow{ margin: 2px 0 13px; }
+  #stampRow{ gap: 5px; margin-bottom: 14px; }
+
+  /* 树形切换按钮 */
+  .style-switch{
+    display: flex;
+    gap: 8px;
+    margin: 2px 66px 9px 0;   /* 右侧让开「收起」按钮 */
+  }
+  .style-btn{
+    flex: 1;
+    height: 30px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .5px;
+    color: var(--ink-soft);
+    background: var(--paper-2);
+    border: 1.8px solid #D9C7A8;
+    border-radius: 12px 10px 13px 9px;
+    transition: background .18s ease, color .18s ease, border-color .18s ease;
+  }
+  .style-btn.active{
+    color: #FFFDF6;
+    background: var(--green);
+    border-color: var(--green);
+  }
+
+  .dot{
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--c, #fff);
+    border: 3px solid var(--ink);
+    box-shadow: 1px 2px 0 rgba(74,59,42,.25);
+    transition: transform .16s ease, box-shadow .16s ease;
+    flex: none;
+  }
+  .dot.active{
+    transform: translateY(-3px) scale(1.06);
+    box-shadow: 0 0 0 3px #FFF6DC, 2px 4px 0 rgba(74,59,42,.28);
+  }
+  .dot.eraser{
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    line-height: 1;
+    background: #FFFDF6;
+  }
+
+  .stamp-tool{
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 6px 0 4px;
+    background: #fff;
+    color: var(--ink);
+    border: 2.5px solid rgba(74,59,42,.32);
+    border-radius: 13px 16px 12px 15px / 15px 12px 16px 13px;
+    transition: transform .16s ease, background .16s ease, border-color .16s ease, box-shadow .16s ease;
+  }
+  .stamp-tool span{ font-size: 17px; line-height: 1.1; }
+  .stamp-tool .stamp-ico{ width: 21px; height: 21px; object-fit: contain; display: block; }
+  .stamp-tool em{ font-style: normal; font-size: 9.5px; color: var(--ink-soft); }
+  .stamp-tool.active{
+    background: #FFF2CE;
+    border-color: var(--ink);
+    transform: translateY(-2px);
+    box-shadow: 0 3px 0 rgba(74,59,42,.18);
+  }
+  .stamp-tool.active em{ color: var(--ink); }
+
+  /* ---------- 生成按钮 ---------- */
+  #btn-generate{
+    width: 100%;
+    margin-top: 11px;
+    padding: 13px 14px;
+    font-size: 15.5px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: #fff;
+    background: linear-gradient(135deg, #D64545 0%, #C65A3E 45%, #2F7D4F 100%);
+    border: 3px solid var(--ink);
+    border-radius: 20px 24px 18px 22px / 22px 18px 24px 20px;
+    box-shadow: 0 4px 0 rgba(74,59,42,.42);
+    transition: transform .12s ease, box-shadow .12s ease;
+  }
+  #btn-generate:active{
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 rgba(74,59,42,.42);
+  }
+
+  /* ---------- 轻提示 ---------- */
+  #toast{
+    position: fixed;
+    left: 50%;
+    top: 62px;
+    top: calc(env(safe-area-inset-top) + 62px);
+    z-index: 100;
+    transform: translate(-50%, -8px);
+    padding: 9px 16px;
+    font-size: 12.5px;
+    color: #fff;
+    background: rgba(74,59,42,.92);
+    border-radius: 14px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .22s ease, transform .22s ease;
+    max-width: 78vw;
+    text-align: center;
+  }
+  #toast.show{ opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------- 全局飘雪（纯装饰层：不拦截任何点击，也不碰树的生成） ---------- */
+  #snowLayer{
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 9000;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .snowflake{
+    position: absolute;
+    top: -14px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 3px rgba(150,170,200,.5);
+    animation-name: snow-fall;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
+  /* 下落 + 左右摇曳：25% 右偏、50% 回中、75% 左偏，终点淡出 */
+  @keyframes snow-fall{
+    0%   { transform: translate3d(0, -14vh, 0); opacity: 0; }
+    10%  { opacity: var(--snow-opa, .8); }
+    25%  { transform: translate3d(var(--drift, 14px), 24vh, 0); }
+    50%  { transform: translate3d(0, 52vh, 0); }
+    75%  { transform: translate3d(calc(var(--drift, 14px) * -1), 80vh, 0); }
+    100% { transform: translate3d(0, 114vh, 0); opacity: 0; }
+  }
+  /* 容器内：抽屉与底部悬浮按钮让开系统手势条 */
+  body.in-container #drawer{ padding-bottom: calc(var(--safe-bottom, 0px) + 14px); }
+  body.in-container #fab,
+  body.in-container #postcardBtn{ bottom: calc(var(--safe-bottom, 0px) + 18px); }
+
+  /* Chrome 61 基线：flex gap 尚未支持，用外边距兜底 */
+  @supports not (gap: 1px){
+    .theme-switch > * + *{ margin-left: 7px; }
+    .theme-btn .theme-swatch{ margin-right: 5px; }
+    .polaroid-caption > * + *{ margin-top: 1px; }
+    .export-card > * + *{ margin-top: 10px; }
+    .export-actions > * + *{ margin-left: 9px; }
+    .tool-row > * + *{ margin-left: 10px; }
+    #stampRow > * + *{ margin-left: 5px; }
+    .style-switch > * + *{ margin-left: 8px; }
+    .stamp-tool > * + *{ margin-top: 2px; }
+  }
+
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header class="app-head">
+    <h1 class="app-title">🎄 我的魔法<span class="dot-red">圣诞树</span></h1>
+    <p class="app-sub">画几笔小图案，它会长成一棵树</p>
+
+    <!-- 背景主题：只换页面底色，相框白底和树都保持原样 -->
+    <div class="theme-switch" id="themeSwitch">
+      <button class="theme-btn active" type="button" data-theme="warm">
+        <i class="theme-swatch" style="--sw:#F2E3C4" aria-hidden="true"></i>暖米
+      </button>
+      <button class="theme-btn" type="button" data-theme="night">
+        <i class="theme-swatch" style="--sw:#14314F" aria-hidden="true"></i>暗夜
+      </button>
+      <button class="theme-btn" type="button" data-theme="redgreen">
+        <i class="theme-swatch" style="--sw:#2F7D4F" aria-hidden="true"></i>红绿
+      </button>
+    </div>
+  </header>
+
+  <!-- 主视角：拍立得相框 + 树展示区 -->
+  <section class="tree-area">
+    <div class="polaroid" id="polaroid">
+      <div id="tree-container" class="tree-stage">
+        <div class="stage-hint" id="stageHint">
+          <svg viewBox="0 0 200 250" aria-hidden="true">
+            <!-- 经典圆锥轮廓（默认） -->
+            <g id="hintClassic">
+              <path d="M100 16 L162 224 L38 224 Z"
+                    fill="#E9F1E3" stroke="#9DBB9B" stroke-width="3.2"
+                    stroke-linejoin="round" stroke-dasharray="7 6"/>
+            </g>
+            <!-- 分层树轮廓：3 段叠加，段间内凹 -->
+            <g id="hintTiered" style="display:none">
+              <path d="M100 16 L137 94 L117 94 L150 160 L124 160 L162 224 L38 224 L76 160 L50 160 L83 94 L63 94 Z"
+                    fill="#E9F1E3" stroke="#9DBB9B" stroke-width="3.2"
+                    stroke-linejoin="round" stroke-dasharray="7 6"/>
+            </g>
+            <rect x="88" y="224" width="24" height="18" rx="4"
+                  fill="#E0CBB1" stroke="#AD9273" stroke-width="3" stroke-dasharray="6 5"/>
+            <circle cx="100" cy="14" r="7" fill="#FBE7A2" stroke="#C9A94A" stroke-width="2.5"/>
+          </svg>
+          <p>你的魔法树会出现在这里</p>
+          <small>点右下角开始画吧 ↓</small>
+        </div>
+
+        <!-- 伪 3D 圣诞树：树干 / 叶层 / 树顶星星，由 JS 填充 -->
+        <div class="tree-scene" id="treeScene" aria-hidden="true">
+          <svg class="tree-trunk" viewBox="0 0 120 150" preserveAspectRatio="none" aria-hidden="true">
+            <!-- 雪地底座 -->
+            <ellipse cx="60" cy="130" rx="54" ry="13"
+                     fill="#F2E7D2" stroke="#8E7150" stroke-width="4"/>
+            <!-- 树干：从 y=0 起笔一直到底座，顶部整段插进树冠里 -->
+            <path d="M40 130 C38 100 39 40 42 0 L78 0 C81 40 82 100 80 130 Z"
+                  fill="#B07C52" stroke="#6B4A2F" stroke-width="4.5" stroke-linejoin="round"/>
+            <!-- 树皮纹理 -->
+            <path d="M55 120 C53 90 54 40 56 4" stroke="#8C5F3D" stroke-width="3.2"
+                  fill="none" stroke-linecap="round" opacity=".6"/>
+            <path d="M68 116 C69 88 68 40 66 8" stroke="#8C5F3D" stroke-width="3"
+                  fill="none" stroke-linecap="round" opacity=".45"/>
+          </svg>
+
+          <div class="tree-leaves" id="treeLeaves"></div>
+        </div>
+      </div>
+
+      <!-- 星星放在 tree-stage 之外（拍立得内），不受 stage 的 overflow 裁剪，可以站到树尖更上方 -->
+      <div class="tree-star-wrap" id="treeStarWrap">
+        <svg class="tree-star" id="treeStar" viewBox="0 0 100 100" aria-hidden="true">
+          <path d="M50 6 L61.5 37.5 L95 38.5 L68.5 58.5 L78 91 L50 72 L22 91 L31.5 58.5 L5 38.5 L38.5 37.5 Z"
+                fill="#F7CF4E" stroke="#C9922C" stroke-width="4"
+                stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <div class="polaroid-caption">
+        <span class="cap-en">Merry Christmas</span>
+        <span class="cap-cn">&amp; 专属你的魔法树</span>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- 右下角悬浮按钮 -->
+<button id="fab" type="button">🎨 画个图案 / 盖章</button>
+
+<!-- 右上角背景音乐开关：默认静音，不点不响 -->
+<button id="soundBtn" type="button" aria-label="背景音乐开关" aria-pressed="false">🔇</button>
+
+<!-- 左下角：树生成后出现 -->
+<button id="postcardBtn" type="button">📸 生成明信片</button>
+
+<!-- 半透明遮罩 -->
+<div id="mask"></div>
+
+<!-- 抽屉面板 -->
+<section id="drawer" aria-label="画板抽屉">
+  <div class="drawer-handle"></div>
+  <button id="drawer-close" type="button">收起 ↙</button>
+
+  <!-- 树形切换：生成前选形状，已经生成时切换会立即按新形状重画 -->
+  <div class="style-switch" id="styleSwitch">
+    <button class="style-btn active" type="button" data-style="classic">🌲 经典树</button>
+    <button class="style-btn" type="button" data-style="tiered">🎄 分层树</button>
+  </div>
+
+  <div class="canvas-wrap">
+    <canvas id="doodle" width="300" height="300"></canvas>
+  </div>
+
+  <p class="drawer-hint">随便画画，或者选个小印章吧！</p>
+
+  <!-- 五种画笔：红 / 绿 / 黄 / 深棕 / 橡皮擦 -->
+  <div class="tool-row" id="brushRow">
+    <button class="dot active" type="button" data-color="#D64545" style="--c:#D64545" aria-label="红色画笔"></button>
+    <button class="dot" type="button" data-color="#2F7D4F" style="--c:#2F7D4F" aria-label="绿色画笔"></button>
+    <button class="dot" type="button" data-color="#EFB32E" style="--c:#EFB32E" aria-label="黄色画笔"></button>
+    <button class="dot" type="button" data-color="#6B4A2F" style="--c:#6B4A2F" aria-label="深棕色画笔"></button>
+    <button class="dot eraser" type="button" data-eraser="1" aria-label="橡皮擦">🧽</button>
+  </div>
+
+  <!-- 涂鸦 + 五种印章（手绘贴纸图） -->
+  <div class="tool-row" id="stampRow">
+    <button class="stamp-tool active" type="button" data-tool="draw"><span>✏️</span><em></em></button>
+    <button class="stamp-tool" type="button" data-tool="coin"><img class="stamp-ico" alt="" data-img="coin"><em></em></button>
+    <button class="stamp-tool" type="button" data-tool="envelope"><img class="stamp-ico" alt="" data-img="envelope"><em></em></button>
+    <button class="stamp-tool" type="button" data-tool="gift"><img class="stamp-ico" alt="" data-img="gift"><em></em></button>
+    <button class="stamp-tool" type="button" data-tool="maple"><img class="stamp-ico" alt="" data-img="maple"><em></em></button>
+    <button class="stamp-tool" type="button" data-tool="pine"><img class="stamp-ico" alt="" data-img="pine"><em></em></button>
+    <!-- 粉色钞票：上线前把 SHOW_BILL 改成 false 即可隐藏 -->
+    <button class="stamp-tool" type="button" data-tool="bill"><img class="stamp-ico" alt="" data-img="bill"><em></em></button>
+  </div>
+
+  <button id="btn-generate" type="button">✨ 生成魔法圣诞树 ✨</button>
+</section>
+
+<div id="toast"></div>
+
+<!-- 导出明信片弹窗：大图 + 长按提示 + 下载兜底 -->
+<div id="exportModal" aria-hidden="true">
+  <div class="export-card">
+    <p class="export-tip">明信片已经洗好啦 📮</p>
+    <img id="exportImg" alt="我的魔法圣诞明信片">
+    <div class="export-actions">
+      <button id="exportDownload" type="button">⬇️ 下载到本地</button>
+      <button id="exportClose" type="button">关闭</button>
+    </div>
+    <p class="export-hint">iPhone 长按图片存相册，安卓可点下载</p>
+  </div>
+</div>
+
+<!-- 全局飘雪层：z-index 最高但 pointer-events 为 none，不影响任何操作 -->
+<div id="snowLayer" aria-hidden="true"></div>
+
+<script src="./app.js"></script>
+</body>
+</html>
