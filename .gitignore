@@ -1,0 +1,18 @@
+# 系统 / 编辑器
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# 本地调试产物
+.screenshots/
+*.log
+
+# 依赖与构建（当前无构建流程，预留）
+node_modules/
+dist/
+
+# 环境变量
+.env
+.env.*
